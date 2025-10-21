@@ -1,0 +1,57 @@
+// 1) 데이터 레이어: “팩트 → 온톨로지 → 뷰모델” 3단 구조
+
+// Fact Storage(원시 데이터)
+
+// Route: 역↔역, 2등/1등 요금, 소요시간, 경유 정보. 현재는 A→B 정확 매칭, 일부 구간 결측 가능. 
+
+// TRANSPORTATION_CALCULATION_SPEC
+
+// Attraction: 베이스역, 일반가/패스별가(STP/Saver/JungfrauVIP), 교통수단, Geo, 코멘트. 중복항목 존재(출발지별). 
+
+// TRANSPORTATION_CALCULATION_SPEC
+
+// Pass: Swiss Travel Pass(연속/플렉스) 전체 가격표(성인/유스, 등급, 일수). 메타데이터(제외구간 등) 포함.
+
+// Ontology Layer(의미/규칙)
+
+// 개체: City↔Station 매핑, RouteType(one-way/return), PassRule(할인/제외/적용범위), Region(융프라우 등).
+
+// 규칙:
+
+// 일정의 n번째 to는 (n+1)번째 from과 동일(연결 제약).
+
+// 첫날 in/out은 공항·국경역 허용(Zurich Flughafen, Geneva Aeroport, Basel SBB 등).
+
+// 특정 산악노선은 STP 제외/할인율 상이(예: Jungfraujoch 25% 등 → 메타데이터 반영). 
+
+// swisstravelpass
+
+// Query/API → View Model
+
+// UI가 소비하기 쉬운 DTO(CitySummary, RouteGraph, RecommendationCard)로 변환. 이 계층화는 UI 문서 가이드와 일치합니다.
+
+// 왜 온톨로지? 가격표/노선표를 그대로 쓰면 규칙 조합(연속/플렉스/세이버/지역패스)과 예외처리가 UI 곳곳에 흩어집니다. 온톨로지로 규칙을 “선언”해두면 계산엔진과 UI 모두 단순해집니다. 
+
+type StationId = string;  // e.g. "Zurich Flughafen", "Interlaken Ost"
+type PassKind = "STP_CONSEC" | "STP_FLEX" | "SAVER_DAY" | "JUNGFRAU_VIP";
+
+interface RouteFact {
+  from: StationId; to: StationId;
+  price2: number; price1: number;
+  duration: string; via?: StationId[]; transfers: number;
+}
+interface AttractionFact {
+  id: string; name: string; base: StationId;
+  priceRegular: number; priceSTP?: number; priceSaver?: number; priceJVIP?: number;
+  transport: "Train"|"CableCar"|"Funicular"|"Ferry";
+}
+interface PassPrice {
+  kind: PassKind; durationDays?: number; class: "1st"|"2nd";
+  priceAdult: number; validityDays?: number; // FLEX만
+}
+interface PassRule {
+  // 예: Jungfraujoch는 STP 25%, Schilthorn 50%, 특정 열차 좌석예약 별도 등
+  appliesTo: { routeIds?: string[]; region?: "JUNGFRAU" | string; transport?: string };
+  discount: { type: "percent"|"fixed"; value: number };
+  exclusions?: string[];
+}
